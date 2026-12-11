@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DiabetesEarlyDetection.Core/DiabetesEarlyDetection.Core.csproj" />
+    <Project Path="src/DiabetesEarlyDetection.Infrastructure/DiabetesEarlyDetection.Infrastructure.csproj" />
+    <Project Path="src/DiabetesEarlyDetection.Web/DiabetesEarlyDetection.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/DiabetesEarlyDetection.Tests/DiabetesEarlyDetection.Tests.csproj" />
+  </Folder>
+</Solution>

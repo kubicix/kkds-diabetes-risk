@@ -1,0 +1,33 @@
+@using DiabetesEarlyDetection.Core.Services
+
+@if (Flags is null || Flags.Count == 0)
+{
+    <div class="alert alert-success">
+        <div>Tıbbi eşik değerlerinden hiçbiri aşılmadı.</div>
+    </div>
+}
+else
+{
+    <ul class="list-group">
+        @foreach (var flag in Flags)
+        {
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                <div>
+                    <div>
+                        <strong>@flag.Parameter</strong>
+                        <span class="kpi-mono text-muted">· @flag.Value.ToString("0.##") @flag.Unit</span>
+                    </div>
+                    <small class="text-muted">@flag.Description</small>
+                </div>
+                <span class="badge bg-danger rounded-pill">
+                    Eşik @flag.Threshold.ToString("0.##")
+                </span>
+            </li>
+        }
+    </ul>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<ThresholdFlag>? Flags { get; set; }
+}

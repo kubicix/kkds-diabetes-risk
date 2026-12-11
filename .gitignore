@@ -1,0 +1,67 @@
+# .NET build çıktıları
+bin/
+obj/
+out/
+publish/
+*.user
+*.suo
+*.userprefs
+
+# Visual Studio / Rider / VS Code
+.vs/
+.vscode/
+.idea/
+*.swp
+*.tmp
+
+# NuGet
+*.nupkg
+*.snupkg
+.nuget/
+packages/
+
+# Test ve coverage
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+*.trx
+
+# Yerel SQLite veritabanı
+*.db
+*.db-shm
+*.db-wal
+
+# Ortam değişkenleri
+.env
+.env.local
+appsettings.Development.json
+appsettings.Local.json
+
+# Logs
+logs/
+*.log
+
+# OS dosyaları
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Docker
+**/docker-compose.override.yml
+
+# Eğitilmiş model dosyaları — boyut büyük olabilir, ayrı dağıtılır
+ml/models/*.zip
+!ml/models/.gitkeep
+
+# Geçici Razor build çıktıları
+*.razor.g.cs
+*.cshtml.cs.bak
+
+# Claude Code state dosyaları (kişisel)
+.claude/
+
+# Yerel asistan notları
+CLAUDE.md
+.claude/
+.playwright-mcp/

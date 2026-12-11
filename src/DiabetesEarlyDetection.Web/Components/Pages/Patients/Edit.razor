@@ -1,0 +1,184 @@
+@page "/patients/new"
+@page "/patients/{Id:int}/edit"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@rendermode InteractiveServer
+
+@using System.ComponentModel.DataAnnotations
+
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>@(_isNew ? "Yeni Hasta" : "Hasta Düzenle") — KKDS</PageTitle>
+
+<div class="page-head">
+    <div class="title-block">
+        <span class="eyebrow">@(_isNew ? "Yeni Dosya" : "Dosya Güncelleme")</span>
+        <h2 class="mt-2">@(_isNew ? "Yeni Hasta Kaydı" : "Hasta Düzenle")</h2>
+        <div class="meta">Temel kimlik bilgileri ve notlar.</div>
+    </div>
+    <div class="actions">
+        <a class="btn btn-outline-secondary" href="patients">Vazgeç</a>
+    </div>
+</div>
+
+@if (_model is null)
+{
+    <p class="text-muted">Yükleniyor…</p>
+}
+else
+{
+    <div class="card" style="max-width:760px;">
+        <div class="card-body">
+            <EditForm Model="_model" OnValidSubmit="Save" FormName="patient-form">
+                <DataAnnotationsValidator />
+
+                <div class="mb-3">
+                    <label class="form-label">Ad Soyad *</label>
+                    <InputText class="form-control" @bind-Value="_model.FullName" />
+                    <ValidationMessage For="@(() => _model.FullName)" class="text-danger small" />
+                </div>
+
+                <div class="row">
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Cinsiyet</label>
+                        <InputSelect class="form-select" @bind-Value="_model.Gender">
+                            <option value="@Gender.Female">Kadın</option>
+                            <option value="@Gender.Male">Erkek</option>
+                            <option value="@Gender.Other">Diğer</option>
+                        </InputSelect>
+                    </div>
+                    <div class="col-md-6 mb-3">
+                        <label class="form-label">Doğum Tarihi *</label>
+                        <InputDate class="form-control" @bind-Value="_model.BirthDate" />
+                        <ValidationMessage For="@(() => _model.BirthDate)" class="text-danger small" />
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">TC Kimlik / Hasta No (opsiyonel)</label>
+                    <InputText class="form-control" @bind-Value="_model.NationalId" />
+                    <ValidationMessage For="@(() => _model.NationalId)" class="text-danger small" />
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label">Notlar</label>
+                    <InputTextArea class="form-control" rows="4" @bind-Value="_model.Notes" />
+                </div>
+
+                @if (!string.IsNullOrEmpty(_error))
+                {
+                    <div class="alert alert-danger">@_error</div>
+                }
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary btn-lg">Kaydet →</button>
+                    <a class="btn btn-outline-secondary btn-lg" href="patients">Vazgeç</a>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int? Id { get; set; }
+
+    private PatientForm? _model;
+    private bool _isNew => Id is null;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_isNew)
+        {
+            _model = new PatientForm
+            {
+                BirthDate = new DateOnly(1980, 1, 1),
+                Gender = Gender.Female
+            };
+        }
+        else
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var p = await db.Patients.FindAsync(Id!.Value);
+            if (p is null)
+            {
+                Nav.NavigateTo("patients");
+                return;
+            }
+
+            _model = new PatientForm
+            {
+                FullName = p.FullName,
+                Gender = p.Gender,
+                BirthDate = p.BirthDate,
+                NationalId = p.NationalId,
+                Notes = p.Notes
+            };
+        }
+    }
+
+    private async Task Save()
+    {
+        if (_model is null) return;
+
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+
+            if (_isNew)
+            {
+                var entity = new Patient
+                {
+                    FullName = _model.FullName.Trim(),
+                    Gender = _model.Gender,
+                    BirthDate = _model.BirthDate,
+                    NationalId = string.IsNullOrWhiteSpace(_model.NationalId) ? null : _model.NationalId.Trim(),
+                    Notes = string.IsNullOrWhiteSpace(_model.Notes) ? null : _model.Notes.Trim(),
+                    CreatedAt = DateTime.UtcNow
+                };
+                db.Patients.Add(entity);
+                await db.SaveChangesAsync();
+                Nav.NavigateTo($"patients/{entity.Id}");
+            }
+            else
+            {
+                var entity = await db.Patients.FindAsync(Id!.Value);
+                if (entity is null)
+                {
+                    Nav.NavigateTo("patients");
+                    return;
+                }
+                entity.FullName = _model.FullName.Trim();
+                entity.Gender = _model.Gender;
+                entity.BirthDate = _model.BirthDate;
+                entity.NationalId = string.IsNullOrWhiteSpace(_model.NationalId) ? null : _model.NationalId.Trim();
+                entity.Notes = string.IsNullOrWhiteSpace(_model.Notes) ? null : _model.Notes.Trim();
+                await db.SaveChangesAsync();
+                Nav.NavigateTo($"patients/{entity.Id}");
+            }
+        }
+        catch (DbUpdateException ex) when (ex.InnerException?.Message.Contains("UNIQUE") == true)
+        {
+            _error = "Bu TC kimlik / hasta no zaten kayıtlı başka bir hastaya ait.";
+        }
+    }
+
+    public class PatientForm
+    {
+        [Required(ErrorMessage = "Ad soyad zorunlu.")]
+        [StringLength(120, MinimumLength = 2)]
+        public string FullName { get; set; } = "";
+
+        public Gender Gender { get; set; } = Gender.Female;
+
+        [Required(ErrorMessage = "Doğum tarihi zorunlu.")]
+        public DateOnly BirthDate { get; set; } = new DateOnly(1980, 1, 1);
+
+        [StringLength(20)]
+        public string? NationalId { get; set; }
+
+        [StringLength(500)]
+        public string? Notes { get; set; }
+    }
+}

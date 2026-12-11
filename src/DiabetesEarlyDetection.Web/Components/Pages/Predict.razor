@@ -1,0 +1,295 @@
+@page "/predict/{PatientId:int}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@rendermode InteractiveServer
+
+@using System.ComponentModel.DataAnnotations
+
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject IPredictionService PredictionService
+@inject NavigationManager Nav
+
+<PageTitle>Yeni Tahmin — KKDS</PageTitle>
+
+@if (_patient is null)
+{
+    <p class="text-muted">Yükleniyor…</p>
+}
+else
+{
+    <div class="page-head">
+        <div class="title-block">
+            <span class="eyebrow">Risk Tahmini · Hibrit</span>
+            <h2 class="mt-2">Yeni Ölçüm</h2>
+            <div class="meta">
+                Hasta: <strong>@_patient.FullName</strong> · @CalculateAge(_patient.BirthDate) yaşında · @GenderText(_patient.Gender)
+            </div>
+        </div>
+        <div class="actions">
+            <a class="btn btn-outline-secondary" href="@($"patients/{_patient.Id}")">İptal</a>
+        </div>
+    </div>
+
+    <EditForm Model="_model" OnValidSubmit="Submit" FormName="predict-form">
+        <DataAnnotationsValidator />
+
+        <div class="card mb-3">
+            <div class="card-header"><strong>Birincil Parametreler</strong><span class="eyebrow">zorunlu</span></div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Açlık Kan Şekeri (mg/dL)</label>
+                        <InputNumber class="form-control" @bind-Value="_model.Glucose" />
+                        <ValidationMessage For="@(() => _model.Glucose)" class="text-danger small" />
+                        <small class="text-muted">Diyabet eşiği: 126</small>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Sistolik Tansiyon (mmHg)</label>
+                        <InputNumber class="form-control" @bind-Value="_model.BloodPressure" />
+                        <ValidationMessage For="@(() => _model.BloodPressure)" class="text-danger small" />
+                        <small class="text-muted">Hipertansiyon eşiği: 140</small>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="form-label">Vücut Kitle Endeksi (kg/m²)</label>
+                        <InputNumber class="form-control" @bind-Value="_model.BMI" />
+                        <ValidationMessage For="@(() => _model.BMI)" class="text-danger small" />
+                        <small class="text-muted">Obezite eşiği: 30</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header">
+                <strong>İleri Parametreler</strong>
+                <button type="button" class="btn-link" @onclick="() => _advancedOpen = !_advancedOpen">
+                    @(_advancedOpen ? "Gizle" : "Göster")
+                </button>
+            </div>
+            @if (_advancedOpen)
+            {
+                <div class="card-body">
+                    <p class="small text-muted">
+                        Bu alanlar boş bırakılırsa Pima Indians Diabetes veri setinin medyan değerleri kullanılır.
+                        Yaş otomatik olarak hasta profilinden alınır.
+                    </p>
+                    <div class="row">
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Gebelik Sayısı</label>
+                            <InputNumber class="form-control" @bind-Value="_model.Pregnancies" />
+                            <small class="text-muted">Medyan: 3</small>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Cilt Kalınlığı (mm)</label>
+                            <InputNumber class="form-control" @bind-Value="_model.SkinThickness" />
+                            <small class="text-muted">Medyan: 29</small>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">İnsülin (mu U/ml)</label>
+                            <InputNumber class="form-control" @bind-Value="_model.Insulin" />
+                            <small class="text-muted">Medyan: 125</small>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="form-label">Diyabet Pedigri Fonksiyonu</label>
+                            <InputNumber class="form-control" @bind-Value="_model.DiabetesPedigreeFunction" />
+                            <small class="text-muted">Medyan: 0.37</small>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (!string.IsNullOrEmpty(_error))
+        {
+            <div class="alert alert-danger">@_error</div>
+        }
+
+        <button type="submit" class="btn btn-primary btn-lg" disabled="@_submitting">
+            @if (_submitting)
+            {
+                <span class="spinner-border spinner-border-sm me-2"></span>
+                <span>Hesaplanıyor…</span>
+            }
+            else
+            {
+                <span>Tahmini Hesapla →</span>
+            }
+        </button>
+    </EditForm>
+
+    @if (_result is not null)
+    {
+        <div class="card mt-4">
+            <div class="card-header">
+                <strong>Tahmin Sonucu</strong>
+                <span class="eyebrow">model · @_result.ModelVersion</span>
+            </div>
+            <div class="card-body">
+                <div class="risk-meter">
+                    <div class="ml-side">
+                        <span class="label">ML Modeli (ham)</span>
+                        <div class="value kpi-mono">@($"{_result.MlProbability:P0}")</div>
+                    </div>
+                    <div class="arrow">→</div>
+                    <div class="hy-side">
+                        <span class="label">Hibrit Risk</span>
+                        <div class="value kpi-mono">@($"{_result.Probability:P0}")</div>
+                        <div class="mt-2"><RiskBadge Level="_result.RiskLevel" /></div>
+                        @if (_result.Probability > _result.MlProbability + 0.005f)
+                        {
+                            <div class="hint">↑ Tıbbi eşik aşımı nedeniyle yükseltildi</div>
+                        }
+                    </div>
+                    <div class="scale">
+                        <span class="label">Risk Bantları</span>
+                        <div class="ticks">
+                            <div class="tick low">0–30 Risksiz</div>
+                            <div class="tick mid">30–65 Sınırda</div>
+                            <div class="tick high">65+ Yüksek</div>
+                        </div>
+                        <div class="mt-3">
+                            <a class="btn btn-outline-primary btn-sm" href="@($"patients/{_patient.Id}")">Hasta Sayfasına Dön</a>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="section-head">
+                    <h4>Tıbbi Eşik Bayrakları</h4>
+                    <div class="rule"></div>
+                </div>
+                <ThresholdFlagsList Flags="_result.ThresholdFlags" />
+            </div>
+        </div>
+    }
+}
+
+@code {
+    [Parameter]
+    public int PatientId { get; set; }
+
+    private Patient? _patient;
+    private readonly MeasurementForm _model = new();
+    private bool _advancedOpen;
+    private bool _submitting;
+    private string? _error;
+    private PredictionOutcome? _result;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _patient = await db.Patients.FindAsync(PatientId);
+        if (_patient is null)
+        {
+            Nav.NavigateTo("patients");
+        }
+    }
+
+    private async Task Submit()
+    {
+        if (_patient is null) return;
+
+        _submitting = true;
+        _error = null;
+        _result = null;
+        StateHasChanged();
+
+        try
+        {
+            var input = _model.ToInput(CalculateAge(_patient.BirthDate));
+            var outcome = PredictionService.Predict(input);
+
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var record = new MeasurementRecord
+            {
+                PatientId = _patient.Id,
+                Pregnancies = (int)input.Pregnancies,
+                Glucose = input.Glucose,
+                BloodPressure = input.BloodPressure,
+                SkinThickness = input.SkinThickness,
+                Insulin = input.Insulin,
+                BMI = input.BMI,
+                DiabetesPedigreeFunction = input.DiabetesPedigreeFunction,
+                Age = (int)input.Age,
+                RecordedAt = DateTime.UtcNow,
+                Prediction = new PredictionResult
+                {
+                    Probability = outcome.Probability,
+                    RiskLevel = outcome.RiskLevel,
+                    ModelVersion = outcome.ModelVersion,
+                    PredictedAt = DateTime.UtcNow
+                }
+            };
+            db.MeasurementRecords.Add(record);
+            await db.SaveChangesAsync();
+
+            _result = outcome;
+        }
+        catch (FileNotFoundException)
+        {
+            _error = "Eğitilmiş model dosyası bulunamadı. Lütfen önce komut satırından 'dotnet run -- train' ile modeli eğitin.";
+        }
+        catch (Exception ex)
+        {
+            _error = $"Beklenmedik hata: {ex.Message}";
+        }
+        finally
+        {
+            _submitting = false;
+            StateHasChanged();
+        }
+    }
+
+    private static int CalculateAge(DateOnly birth)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var age = today.Year - birth.Year;
+        if (birth > today.AddYears(-age)) age--;
+        return age;
+    }
+
+    private static string GenderText(Gender g) => g switch
+    {
+        Gender.Female => "Kadın",
+        Gender.Male => "Erkek",
+        Gender.Other => "Diğer",
+        _ => "—"
+    };
+
+    public class MeasurementForm
+    {
+        [Required(ErrorMessage = "Açlık kan şekeri zorunlu.")]
+        [Range(30, 400, ErrorMessage = "30-400 mg/dL aralığında olmalı.")]
+        public float Glucose { get; set; } = 100;
+
+        [Required(ErrorMessage = "Sistolik tansiyon zorunlu.")]
+        [Range(30, 250, ErrorMessage = "30-250 mmHg aralığında olmalı.")]
+        public float BloodPressure { get; set; } = 80;
+
+        [Required(ErrorMessage = "BMI zorunlu.")]
+        [Range(10, 80, ErrorMessage = "10-80 aralığında olmalı.")]
+        public float BMI { get; set; } = 25;
+
+        [Range(0, 20)]
+        public int? Pregnancies { get; set; }
+
+        [Range(0, 100)]
+        public float? SkinThickness { get; set; }
+
+        [Range(0, 900)]
+        public float? Insulin { get; set; }
+
+        [Range(0, 3)]
+        public float? DiabetesPedigreeFunction { get; set; }
+
+        public DiabetesInput ToInput(int age) => new()
+        {
+            Pregnancies = Pregnancies ?? 3,
+            Glucose = Glucose,
+            BloodPressure = BloodPressure,
+            SkinThickness = SkinThickness ?? 29f,
+            Insulin = Insulin ?? 125f,
+            BMI = BMI,
+            DiabetesPedigreeFunction = DiabetesPedigreeFunction ?? 0.37f,
+            Age = age
+        };
+    }
+}

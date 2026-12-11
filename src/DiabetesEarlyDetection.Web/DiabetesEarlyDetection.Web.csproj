@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>aspnet-DiabetesEarlyDetection_Web-e90bda13-c2fb-48d7-9b8e-6df52486b027</UserSecretsId>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Diagnostics.EntityFrameworkCore" Version="10.0.5" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="10.0.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\DiabetesEarlyDetection.Core\DiabetesEarlyDetection.Core.csproj" />
+    <ProjectReference Include="..\DiabetesEarlyDetection.Infrastructure\DiabetesEarlyDetection.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

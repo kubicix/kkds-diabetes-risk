@@ -1,0 +1,120 @@
+@page "/patients"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@rendermode InteractiveServer
+
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>Hastalar — KKDS</PageTitle>
+
+<div class="page-head">
+    <div class="title-block">
+        <span class="eyebrow">Klinik Dosyalar</span>
+        <h2 class="mt-2">Hastalar</h2>
+        <div class="meta">Kayıtlı hasta dosyaları, ölçüm sayıları ve hızlı işlemler.</div>
+    </div>
+    <div class="actions">
+        <a class="btn btn-primary" href="patients/new">+ Yeni Hasta</a>
+    </div>
+</div>
+
+@if (_patients is null)
+{
+    <p class="text-muted">Yükleniyor…</p>
+}
+else if (_patients.Count == 0)
+{
+    <div class="alert alert-info">
+        Henüz hasta kaydı yok. Üst sağdaki <strong>Yeni Hasta</strong> butonuyla başlayabilirsin.
+    </div>
+}
+else
+{
+    <div class="table-responsive">
+        <table class="table table-hover align-middle">
+            <thead>
+                <tr>
+                    <th>Ad Soyad</th>
+                    <th>Cinsiyet</th>
+                    <th>Doğum</th>
+                    <th>Kayıt No</th>
+                    <th class="num">Ölçüm</th>
+                    <th class="text-end">İşlemler</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in _patients)
+                {
+                    <tr>
+                        <td><a href="@($"patients/{p.Id}")"><strong>@p.FullName</strong></a></td>
+                        <td>@GenderText(p.Gender)</td>
+                        <td class="num">@p.BirthDate.ToString("dd.MM.yyyy")</td>
+                        <td class="num">@(p.NationalId ?? "—")</td>
+                        <td class="num">@p.MeasurementCount</td>
+                        <td class="text-end">
+                            <a class="btn btn-sm btn-outline-primary" href="@($"patients/{p.Id}")">Detay</a>
+                            <a class="btn btn-sm btn-outline-secondary" href="@($"patients/{p.Id}/edit")">Düzenle</a>
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => Delete(p.Id)">Sil</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    private List<PatientRow>? _patients;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await Load();
+    }
+
+    private async Task Load()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _patients = await db.Patients
+            .OrderByDescending(p => p.CreatedAt)
+            .Select(p => new PatientRow
+            {
+                Id = p.Id,
+                FullName = p.FullName,
+                Gender = p.Gender,
+                BirthDate = p.BirthDate,
+                NationalId = p.NationalId,
+                MeasurementCount = p.Measurements.Count
+            })
+            .ToListAsync();
+    }
+
+    private async Task Delete(int id)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var patient = await db.Patients.FindAsync(id);
+        if (patient is not null)
+        {
+            db.Patients.Remove(patient);
+            await db.SaveChangesAsync();
+            await Load();
+        }
+    }
+
+    private static string GenderText(Gender g) => g switch
+    {
+        Gender.Female => "Kadın",
+        Gender.Male => "Erkek",
+        Gender.Other => "Diğer",
+        _ => "—"
+    };
+
+    private class PatientRow
+    {
+        public int Id { get; set; }
+        public string FullName { get; set; } = "";
+        public Gender Gender { get; set; }
+        public DateOnly BirthDate { get; set; }
+        public string? NationalId { get; set; }
+        public int MeasurementCount { get; set; }
+    }
+}

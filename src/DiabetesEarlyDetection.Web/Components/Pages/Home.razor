@@ -1,0 +1,85 @@
+@page "/"
+
+<PageTitle>KKDS — Klinik Kontrol Destek Sistemi</PageTitle>
+
+<section class="hero">
+    <span class="hero-eyebrow">Klinik Kontrol Destek Sistemi</span>
+    <h1>Diyabet için <em>iki katmanlı</em> erken teşhis.</h1>
+    <p class="lead">
+        Tıp literatürünün eşik değerleri ile ML.NET FastTree modelinin
+        olasılık çıktısını birleştirip; her hasta için tek bir karar üretir:
+        <strong>risksiz</strong>, <strong>sınırda</strong> ya da
+        <strong>yüksek riskli</strong>.
+    </p>
+    <div class="hero-credit">
+        <span class="eyebrow">Geliştirici</span>
+        <div class="hero-credit-body">
+            <strong>kubicix</strong>
+            <span class="dim">· .NET 10 · Blazor Server · ML.NET · EF Core</span>
+        </div>
+    </div>
+
+    <AuthorizeView>
+        <Authorized>
+            <div class="alert alert-info mt-4" style="max-width:640px;">
+                <div>
+                    Hoş geldin <strong>@context.User.Identity?.Name</strong>. Hasta
+                    kayıtlarını yönetmek için sol menüden <em>Hastalar</em>'a
+                    girebilir, gösterge panelinden son tahminleri inceleyebilirsin.
+                </div>
+            </div>
+            <div class="hero-actions">
+                <a class="btn btn-primary btn-lg" href="patients">Hastalara git →</a>
+                <a class="btn btn-outline-secondary btn-lg" href="dashboard">Gösterge Paneli</a>
+            </div>
+        </Authorized>
+        <NotAuthorized>
+            <div class="alert alert-warning mt-4" style="max-width:640px;">
+                Sistemi kullanabilmek için <a href="Account/Login">giriş yap</a>
+                ya da yeni bir <a href="Account/Register">hesap oluştur</a>.
+            </div>
+            <div class="hero-actions">
+                <a class="btn btn-primary btn-lg" href="Account/Login">Giriş Yap →</a>
+                <a class="btn btn-outline-secondary btn-lg" href="Account/Register">Yeni Hesap</a>
+            </div>
+        </NotAuthorized>
+    </AuthorizeView>
+</section>
+
+<section class="mt-5">
+    <div class="section-head" style="margin-top:0;">
+        <h4>Çalışma mantığı</h4>
+        <div class="rule"></div>
+        <span class="eyebrow">üç katman</span>
+    </div>
+
+    <div class="feature-grid mt-3">
+        <div class="feature-card">
+            <div class="step">01.</div>
+            <h3>Tıbbi Eşik Kontrolü</h3>
+            <p>
+                Açlık kan şekeri, sistolik tansiyon ve vücut kitle endeksi
+                literatür eşikleriyle anında karşılaştırılır
+                (Glucose &gt; 126, BP ≥ 140, BMI ≥ 30).
+            </p>
+        </div>
+        <div class="feature-card">
+            <div class="step">02.</div>
+            <h3>ML.NET FastTree</h3>
+            <p>
+                Pima Indians Diabetes veri seti üzerinde eğitilmiş 200 ağaçlı
+                FastTree modeli ham risk olasılığını üretir.
+                Accuracy 0.79 · AUC 0.83.
+            </p>
+        </div>
+        <div class="feature-card">
+            <div class="step">03.</div>
+            <h3>Hibrit Birleştirme</h3>
+            <p>
+                Aşılan eşik sayısı, ML olasılığına alt sınır koyar; klinik
+                karar hatası riski azaltılır. Hasta geçmişi SQLite'a
+                kaydedilir, gerekirse PDF rapor üretilir.
+            </p>
+        </div>
+    </div>
+</section>

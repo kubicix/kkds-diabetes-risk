@@ -1,0 +1,179 @@
+@page "/dashboard"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@rendermode InteractiveServer
+
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+
+<PageTitle>Gösterge Paneli — KKDS</PageTitle>
+
+<div class="page-head">
+    <div class="title-block">
+        <span class="eyebrow">Tahmin Akışı · Gerçek Zaman</span>
+        <h2 class="mt-2">Gösterge Paneli</h2>
+        <div class="meta">Klinik metrikler ve son risk tahminleri.</div>
+    </div>
+    <div class="actions">
+        <a class="btn btn-outline-secondary" href="patients">Hastalar</a>
+        <a class="btn btn-primary" href="patients/new">+ Yeni Hasta</a>
+    </div>
+</div>
+
+@if (_stats is null)
+{
+    <p class="text-muted">Yükleniyor…</p>
+}
+else
+{
+    <div class="row g-3 mb-4">
+        <div class="col-md-3">
+            <div class="stat-card">
+                <div class="stat-label">Toplam Hasta</div>
+                <div class="stat-value kpi-mono">@_stats.TotalPatients</div>
+                <div class="stat-foot">Kayıtlı dosya sayısı</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card is-quiet">
+                <div class="stat-label">Toplam Tahmin</div>
+                <div class="stat-value kpi-mono">@_stats.TotalPredictions</div>
+                <div class="stat-foot">Hibrit risk kararı</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card is-warn">
+                <div class="stat-label">Son 7 Gün</div>
+                <div class="stat-value kpi-mono">@_stats.PredictionsLast7Days</div>
+                <div class="stat-foot">Bu hafta üretilen tahmin</div>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="stat-card is-risk">
+                <div class="stat-label">Yüksek Riskli Hasta</div>
+                <div class="stat-value kpi-mono">@_stats.HighRiskPatientCount</div>
+                <div class="stat-foot">En az bir yüksek risk kaydı</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-3">
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header"><strong>Risk Dağılımı</strong><span class="eyebrow">tüm tahminler</span></div>
+                <div class="card-body">
+                    @if (_stats.TotalPredictions == 0)
+                    {
+                        <p class="text-muted mb-0">Henüz tahmin yok.</p>
+                    }
+                    else
+                    {
+                        <RiskDonut Low="_stats.LowCount"
+                                   Moderate="_stats.ModerateCount"
+                                   High="_stats.HighCount"
+                                   Total="_stats.TotalPredictions" />
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card h-100">
+                <div class="card-header"><strong>Son Tahminler</strong><span class="eyebrow">son 8 kayıt</span></div>
+                <div class="card-body p-0">
+                    @if (_stats.RecentPredictions.Count == 0)
+                    {
+                        <p class="text-muted m-3 mb-0">Henüz tahmin yok.</p>
+                    }
+                    else
+                    {
+                        <ul class="list-group list-group-flush">
+                            @foreach (var p in _stats.RecentPredictions)
+                            {
+                                <li class="list-group-item d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <a href="@($"patients/{p.PatientId}")">@p.PatientName</a>
+                                        <small class="text-muted d-block kpi-mono" style="letter-spacing:0.04em;">
+                                            @p.PredictedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") · @($"{p.Probability:P0}")
+                                        </small>
+                                    </div>
+                                    <RiskBadge Level="p.RiskLevel" />
+                                </li>
+                            }
+                        </ul>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private DashboardStats? _stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+
+        var totalPatients = await db.Patients.CountAsync();
+        var totalPredictions = await db.PredictionResults.CountAsync();
+        var since = DateTime.UtcNow.AddDays(-7);
+        var last7 = await db.PredictionResults.CountAsync(p => p.PredictedAt >= since);
+
+        var distribution = await db.PredictionResults
+            .GroupBy(p => p.RiskLevel)
+            .Select(g => new { Level = g.Key, Count = g.Count() })
+            .ToListAsync();
+
+        int CountFor(RiskLevel l) => distribution.FirstOrDefault(d => d.Level == l)?.Count ?? 0;
+
+        var highRiskPatients = await db.PredictionResults
+            .Where(p => p.RiskLevel == RiskLevel.High)
+            .Select(p => p.MeasurementRecord.PatientId)
+            .Distinct()
+            .CountAsync();
+
+        var recent = await db.PredictionResults
+            .OrderByDescending(p => p.PredictedAt)
+            .Take(8)
+            .Select(p => new RecentPrediction
+            {
+                PatientId = p.MeasurementRecord.PatientId,
+                PatientName = p.MeasurementRecord.Patient.FullName,
+                Probability = p.Probability,
+                RiskLevel = p.RiskLevel,
+                PredictedAt = p.PredictedAt
+            })
+            .ToListAsync();
+
+        _stats = new DashboardStats
+        {
+            TotalPatients = totalPatients,
+            TotalPredictions = totalPredictions,
+            PredictionsLast7Days = last7,
+            LowCount = CountFor(RiskLevel.Low),
+            ModerateCount = CountFor(RiskLevel.Moderate),
+            HighCount = CountFor(RiskLevel.High),
+            HighRiskPatientCount = highRiskPatients,
+            RecentPredictions = recent
+        };
+    }
+
+    private class DashboardStats
+    {
+        public int TotalPatients { get; set; }
+        public int TotalPredictions { get; set; }
+        public int PredictionsLast7Days { get; set; }
+        public int LowCount { get; set; }
+        public int ModerateCount { get; set; }
+        public int HighCount { get; set; }
+        public int HighRiskPatientCount { get; set; }
+        public List<RecentPrediction> RecentPredictions { get; set; } = new();
+    }
+
+    private class RecentPrediction
+    {
+        public int PatientId { get; set; }
+        public string PatientName { get; set; } = "";
+        public float Probability { get; set; }
+        public RiskLevel RiskLevel { get; set; }
+        public DateTime PredictedAt { get; set; }
+    }
+}

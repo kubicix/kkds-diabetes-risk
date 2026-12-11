@@ -1,0 +1,15 @@
+<div class="legend-row legend-@Class">
+    <span class="legend-swatch"></span>
+    <span class="legend-label">@Label</span>
+    <span class="legend-count kpi-mono">@Count<span class="legend-dim">/@Total</span></span>
+    <span class="legend-pct kpi-mono">@($"{Pct:P0}")</span>
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "";
+    [Parameter] public int Count { get; set; }
+    [Parameter] public int Total { get; set; }
+    [Parameter] public string Class { get; set; } = "low";
+
+    private double Pct => Total == 0 ? 0 : (double)Count / Total;
+}

@@ -1,0 +1,89 @@
+@inherits LayoutComponentBase
+@inject NavigationManager NavigationManager
+@implements IDisposable
+
+<div class="page" id="appPage">
+    <button class="sidebar-backdrop" data-action="close-drawer" aria-label="Menüyü kapat" tabindex="-1"></button>
+
+    <aside class="sidebar">
+        <NavMenu />
+    </aside>
+
+    <main>
+        <header class="app-topbar">
+            <div class="app-topbar-inner">
+                <div class="d-flex align-items-center gap-3">
+                    <button class="icon-btn burger-btn" data-action="open-drawer" aria-label="Menüyü aç" title="Menü">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+                    </button>
+                    <button class="icon-btn collapse-btn" data-action="toggle-collapse" aria-label="Sidebar daralt/genişlet" title="Daralt / Genişlet">
+                        <svg class="collapse-icon-open" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M15 18l-6-6 6-6"/></svg>
+                        <svg class="collapse-icon-closed" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18l6-6-6-6"/></svg>
+                    </button>
+                    <div class="crumb">
+                        <span>KKDS</span>
+                        <span class="slash">/</span>
+                        <span class="here">@_currentLabel</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    <span class="topbar-author">
+                        <span class="eyebrow">Geliştirici</span>
+                        <span>kubicix</span>
+                    </span>
+                    <span class="status-dot">Sistem Aktif</span>
+                </div>
+            </div>
+        </header>
+
+        <article class="content">
+            @Body
+        </article>
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    Beklenmedik bir hata oluştu.
+    <a href="." class="reload">Yeniden yükle</a>
+    <span class="dismiss">×</span>
+</div>
+
+@code {
+    private string _currentLabel = "Anasayfa";
+
+    protected override void OnInitialized()
+    {
+        UpdateLabel(NavigationManager.Uri);
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, Microsoft.AspNetCore.Components.Routing.LocationChangedEventArgs e)
+    {
+        UpdateLabel(e.Location);
+        InvokeAsync(StateHasChanged);
+    }
+
+    private void UpdateLabel(string url)
+    {
+        var path = NavigationManager.ToBaseRelativePath(url).Trim('/').ToLowerInvariant();
+        _currentLabel = path switch
+        {
+            "" => "Anasayfa",
+            "dashboard" => "Gösterge Paneli",
+            "patients" => "Hastalar",
+            var p when p.StartsWith("patients/") && p.EndsWith("/edit") => "Hasta Düzenle",
+            "patients/new" => "Yeni Hasta",
+            var p when p.StartsWith("patients/") => "Hasta Detayı",
+            var p when p.StartsWith("predict/") => "Yeni Tahmin",
+            var p when p.StartsWith("account/login") => "Giriş",
+            var p when p.StartsWith("account/register") => "Kayıt",
+            var p when p.StartsWith("account/manage") => "Hesap",
+            _ => "Sayfa"
+        };
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+}

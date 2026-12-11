@@ -1,0 +1,157 @@
+@page "/patients/{Id:int}"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@rendermode InteractiveServer
+
+@inject IDbContextFactory<ApplicationDbContext> DbFactory
+@inject NavigationManager Nav
+
+<PageTitle>@(_patient?.FullName ?? "Hasta") — KKDS</PageTitle>
+
+@if (_patient is null)
+{
+    <p class="text-muted">Yükleniyor…</p>
+}
+else
+{
+    <div class="patient-banner">
+        <div>
+            <div class="ident-name">@_patient.FullName</div>
+            <div class="ident-meta">
+                <span>@GenderText(_patient.Gender)</span>
+                <span>@_patient.BirthDate.ToString("dd.MM.yyyy") · @CalculateAge(_patient.BirthDate) yaş</span>
+                @if (!string.IsNullOrEmpty(_patient.NationalId))
+                {
+                    <span>@_patient.NationalId</span>
+                }
+            </div>
+        </div>
+        <div class="d-flex gap-2" style="flex-wrap:wrap;">
+            <a class="btn btn-primary" href="@($"predict/{_patient.Id}")">Yeni Tahmin →</a>
+            @if (_history is { Count: > 0 })
+            {
+                <a class="btn btn-outline-success" href="@($"patients/{_patient.Id}/report")" target="_blank">PDF Rapor</a>
+            }
+            <a class="btn btn-outline-secondary" href="@($"patients/{_patient.Id}/edit")">Düzenle</a>
+            <a class="btn btn-outline-secondary" href="patients">Listeye Dön</a>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_patient.Notes))
+    {
+        <div class="alert alert-light">
+            <div>
+                <small class="eyebrow">Notlar</small>
+                <div class="mt-1">@_patient.Notes</div>
+            </div>
+        </div>
+    }
+
+    <div class="section-head">
+        <h4>Ölçüm ve Tahmin Geçmişi</h4>
+        <div class="rule"></div>
+        <span class="eyebrow">@(_history?.Count ?? 0) kayıt</span>
+    </div>
+
+    @if (_history is null || _history.Count == 0)
+    {
+        <div class="alert alert-info">
+            Henüz bu hasta için ölçüm yok.
+            <a href="@($"predict/{_patient.Id}")" class="alert-link">İlk tahmini yap →</a>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead>
+                    <tr>
+                        <th>Tarih</th>
+                        <th class="num">Glucose</th>
+                        <th class="num">Tansiyon</th>
+                        <th class="num">BMI</th>
+                        <th class="num">Olasılık</th>
+                        <th>Risk</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in _history)
+                    {
+                        <tr>
+                            <td class="num">@row.RecordedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</td>
+                            <td class="num">@row.Glucose.ToString("0")</td>
+                            <td class="num">@row.BloodPressure.ToString("0")</td>
+                            <td class="num">@row.BMI.ToString("0.0")</td>
+                            <td class="num">
+                                @if (row.Probability.HasValue) { @($"{row.Probability:P0}") } else { <span class="text-muted">—</span> }
+                            </td>
+                            <td>
+                                @if (row.RiskLevel.HasValue) { <RiskBadge Level="row.RiskLevel.Value" /> } else { <span class="text-muted">—</span> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    private Patient? _patient;
+    private List<HistoryRow>? _history;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        _patient = await db.Patients.FindAsync(Id);
+        if (_patient is null)
+        {
+            Nav.NavigateTo("patients");
+            return;
+        }
+
+        _history = await db.MeasurementRecords
+            .Where(m => m.PatientId == Id)
+            .OrderByDescending(m => m.RecordedAt)
+            .Select(m => new HistoryRow
+            {
+                Id = m.Id,
+                RecordedAt = m.RecordedAt,
+                Glucose = m.Glucose,
+                BloodPressure = m.BloodPressure,
+                BMI = m.BMI,
+                Probability = m.Prediction != null ? m.Prediction.Probability : null,
+                RiskLevel = m.Prediction != null ? m.Prediction.RiskLevel : null
+            })
+            .ToListAsync();
+    }
+
+    private static int CalculateAge(DateOnly birth)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var age = today.Year - birth.Year;
+        if (birth > today.AddYears(-age)) age--;
+        return age;
+    }
+
+    private static string GenderText(Gender g) => g switch
+    {
+        Gender.Female => "Kadın",
+        Gender.Male => "Erkek",
+        Gender.Other => "Diğer",
+        _ => "—"
+    };
+
+    private class HistoryRow
+    {
+        public int Id { get; set; }
+        public DateTime RecordedAt { get; set; }
+        public float Glucose { get; set; }
+        public float BloodPressure { get; set; }
+        public float BMI { get; set; }
+        public float? Probability { get; set; }
+        public RiskLevel? RiskLevel { get; set; }
+    }
+}

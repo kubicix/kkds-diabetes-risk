@@ -1,0 +1,30 @@
+<div class="dist-row">
+    <div class="dist-row-head">
+        <span class="dist-label">
+            <span class="dist-dot @CssClass"></span>
+            @Label
+        </span>
+        <span class="dist-count kpi-mono">@Count<span class="dim"> / @Total</span></span>
+    </div>
+    <div class="dist-track">
+        <div class="dist-fill @CssClass" style="width: @($"{Percentage * 100:0.0}")%;">
+            @if (Percentage >= 0.15)
+            {
+                <span class="dist-pct">@($"{Percentage:P0}")</span>
+            }
+        </div>
+        @if (Percentage < 0.15 && Count > 0)
+        {
+            <span class="dist-pct outside">@($"{Percentage:P0}")</span>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public int Count { get; set; }
+    [Parameter, EditorRequired] public int Total { get; set; }
+    [Parameter] public string CssClass { get; set; } = "bg-primary";
+
+    private double Percentage => Total == 0 ? 0 : (double)Count / Total;
+}

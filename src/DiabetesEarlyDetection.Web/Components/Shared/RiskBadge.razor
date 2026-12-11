@@ -1,0 +1,28 @@
+@using System.ComponentModel.DataAnnotations
+@using System.Reflection
+@using DiabetesEarlyDetection.Core.Entities
+
+<span class="badge @CssClass">@DisplayName</span>
+
+@code {
+    [Parameter, EditorRequired]
+    public RiskLevel Level { get; set; }
+
+    private string CssClass => Level switch
+    {
+        RiskLevel.Low => "bg-success",
+        RiskLevel.Moderate => "bg-warning text-dark",
+        RiskLevel.High => "bg-danger",
+        _ => "bg-secondary"
+    };
+
+    private string DisplayName
+    {
+        get
+        {
+            var member = typeof(RiskLevel).GetMember(Level.ToString()).FirstOrDefault();
+            var attr = member?.GetCustomAttribute<DisplayAttribute>();
+            return attr?.Name ?? Level.ToString();
+        }
+    }
+}
